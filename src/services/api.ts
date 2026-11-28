@@ -402,7 +402,7 @@ export async function parseAiRequestApi(params: {
   const res = await fetch('/api/ai/parse-request', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    body: JSON.stringify({ ...params, needsWebResearch: false }),
   });
 
   if (!res.ok) {
@@ -419,7 +419,7 @@ export async function buildKnowledgeStreamApi(
 ): Promise<KnowledgePackage> {
   return consumeSsePost<KnowledgePackage>(
     '/api/ai/build-knowledge',
-    { request },
+    { request: { ...request, needsWebResearch: false } },
     onProgress
   );
 }
@@ -444,7 +444,12 @@ export async function generateFromKnowledgeStreamApi(
 ): Promise<QuizSet> {
   return consumeSsePost<QuizSet>(
     '/api/ai/generate-from-knowledge',
-    params,
+    {
+      ...params,
+      editedRequest: params.editedRequest
+        ? { ...params.editedRequest, needsWebResearch: false }
+        : undefined,
+    },
     onProgress
   );
 }

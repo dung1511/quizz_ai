@@ -102,7 +102,7 @@ export const AiTextFlow: React.FC<AiTextFlowProps> = ({ onQuizCreated }) => {
         difficultyMode: difficultyOverride === 'auto' ? undefined : difficultyOverride,
       });
 
-      setParsedRequest(result);
+      setParsedRequest({ ...result, needsWebResearch: false });
       setStep('confirm-request');
     } catch (err: any) {
       setStepError(err.message || 'Không thể phân tích yêu cầu. Vui lòng thử lại.');
@@ -687,13 +687,8 @@ export const AiTextFlow: React.FC<AiTextFlowProps> = ({ onQuizCreated }) => {
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={parsedRequest.needsWebResearch}
-                onChange={(e) =>
-                  setParsedRequest({
-                    ...parsedRequest,
-                    needsWebResearch: e.target.checked,
-                  })
-                }
+                checked={false}
+                disabled={true}
                 className="rounded text-indigo-600"
               />
               <span className="font-medium">

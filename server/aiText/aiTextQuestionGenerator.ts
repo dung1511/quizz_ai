@@ -325,9 +325,15 @@ Phân bổ theo từng chương: ${JSON.stringify(
           .join('\n')}`
       : '';
 
-  const requiresApplication = options.targetSlots
-    ? options.targetSlots.some((slot) => slot.difficulty === 'medium' || slot.difficulty === 'hard')
-    : matrix.totalMedium + matrix.totalHard > 0;
+  const userRequest = pkg.request.rawPrompt.trim();
+  const hasExplicitDiagramRequest =
+    /(?:đồ\s*thị|biểu\s*đồ|hình\s*học|hình\s*vẽ|sơ\s*đồ|đồ\s*họa)/iu.test(userRequest) ||
+    /\b(?:graph|chart|plot|diagram|geometry|geometric)\b/iu.test(userRequest);
+  const requiresApplication =
+    hasExplicitDiagramRequest ||
+    (options.targetSlots
+      ? options.targetSlots.some((slot) => slot.difficulty === 'medium' || slot.difficulty === 'hard')
+      : matrix.totalMedium + matrix.totalHard > 0);
 
   const systemInstruction = `Bạn là Chuyên gia Khảo thí thiết kế đề thi trắc nghiệm chuẩn đại học.
 Nhiệm vụ: Tạo câu hỏi trắc nghiệm 4 phương án (A, B, C, D) CHỈ DỰA TRÊN tài liệu học tập đã được xác nhận dưới đây.
@@ -345,7 +351,7 @@ QUY TẮC BẮT BUỘC:
 6. Trường "sourceText" phải là đoạn nội dung nguyên văn (ít nhất 25 ký tự) trích trực tiếp từ tài liệu học tập làm căn cứ tạo câu hỏi.
 7. Trường "generationReason" phải giải thích ngắn gọn câu hỏi này kiểm tra đơn vị kiến thức nào và tại sao quan trọng (ít nhất 20 ký tự).
 8. Nếu bộ tài liệu có nguồn Web, trường "sourceRefId" phải là ID của nguồn được liệt kê ngay cạnh đơn vị kiến thức tương ứng; không chọn nguồn khác mục chỉ để điền ID.
-9. Với biểu thức toán học, dùng LaTeX inline dạng $...$ khi phù hợp. Nếu câu hỏi liên quan đến đồ thị hàm số, hình học phẳng hoặc hình không gian và thuộc môn Toán, Vật lý hoặc Hóa học, BẮT BUỘC sinh trường "tikz_code" chứa mã TikZ để vẽ hình. Mã phải nằm trong môi trường \\begin{tikzpicture} ... \\end{tikzpicture}; chỉ dùng package tikz và pgfplots. Trục tọa độ phải vuông góc, có nhãn rõ ràng. Không dùng lệnh đọc/ghi tệp, định nghĩa macro hay lệnh hệ thống. Nếu câu hỏi không cần hình, đặt "tikz_code": null.
+9. Với biểu thức toán học, dùng LaTeX inline dạng $...$ khi phù hợp. Nếu câu hỏi liên quan đến đồ thị hàm số, hình học phẳng hoặc hình không gian, tạo trường "tikz_code" có mã hình phù hợp. ${hasExplicitDiagramRequest ? 'Người dùng yêu cầu có biểu đồ/hình để vận dụng: bắt buộc tạo ít nhất một câu vận dụng có hình; mọi câu cần đọc hình để trả lời phải có tikz_code khác null.' : 'Nếu người dùng không yêu cầu hình, chỉ tạo hình khi nó thực sự giúp giải câu hỏi.'} Mã phải nằm trong môi trường \\begin{tikzpicture} ... \\end{tikzpicture}; chỉ dùng lệnh draw, fill, node, coordinate, path, addplot và môi trường axis/scope. Trục đồ thị phải có nhãn và dữ liệu trong hình phải khớp chính xác với đề bài. Không dùng lệnh đọc/ghi tệp, định nghĩa macro hay lệnh hệ thống. Nếu câu hỏi không cần hình, đặt "tikz_code": null.
 10. ${
     requiresApplication
       ? 'Với câu Thông hiểu/Vận dụng, không hỏi định nghĩa suông. Hãy tạo câu yêu cầu tính toán hoặc phân tích tình huống cụ thể; riêng Toán có thể cho hàm số cụ thể (ví dụ y = x^3 - 3x + 2) để hỏi cực trị, tọa độ điểm uốn hoặc đồ thị. Chỉ dùng dữ kiện phù hợp với kiến thức đã xác nhận.'
@@ -353,7 +359,12 @@ QUY TẮC BẮT BUỘC:
   }
 11. Ngôn ngữ: ${pkg.request.language}. Đối tượng: ${pkg.request.audience}.`;
 
-  const prompt = `TÀI LIỆU HỌC TẬP ĐÃ XÁC NHẬN (Chủ đề: ${pkg.topic}):
+  const prompt = `YÊU CẦU GỐC CỦA NGƯỜI DÙNG:
+"""
+${userRequest}
+"""
+
+TÀI LIỆU HỌC TẬP ĐÃ XÁC NHẬN (Chủ đề: ${pkg.topic}):
 """
 ${pkg.compiledMarkdown.slice(0, 18000)}
 """
@@ -462,5 +473,11 @@ Trả về JSON array gồm đúng ${count} phần tử theo schema. Mỗi phầ
     },
   });
 
-  return rawItems.map((item, idx) => mapRawItemToQuestion(item, idx, pkg));
+  const questions = rawItems.map((item, idx) => mapRawItemToQuestion(item, idx, pkg));
+  if (hasExplicitDiagramRequest && !questions.some((question) => question.tikz_code)) {
+    console.warn(
+      '[QuizAI][generate-questions] Người dùng yêu cầu biểu đồ/hình minh họa nhưng mô hình không trả về mã TikZ hợp lệ.'
+    );
+  }
+  return questions;
 }

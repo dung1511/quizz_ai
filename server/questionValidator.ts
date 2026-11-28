@@ -93,6 +93,15 @@ export function validateQuestion(
     }
   }
 
+    // 8. Kiểm tra hình vẽ (Nếu AI hứa vẽ mà không vẽ, hoặc vẽ sai)
+  if (q.illustration?.needsImage) {
+    const tikz = q.illustration.tikzCode;
+    if (!tikz || tikz.trim().length < 10) {
+      issues.push('Câu hỏi yêu cầu hình ảnh nhưng AI không sinh mã TikZ.');
+    } else if (!tikz.includes('\\begin{tikzpicture}') || !tikz.includes('\\end{tikzpicture}')) {
+      issues.push('Mã TikZ không đúng cấu trúc (thiếu thẻ begin/end).');
+    }
+  }
   const isValid = issues.length === 0;
 
   return {

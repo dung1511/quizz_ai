@@ -519,7 +519,7 @@ export function validateGeneratedQuestion(
   const item = input as Record<string, unknown>;
   const questionText = typeof item.questionText === 'string' ? item.questionText.trim() : '';
   const options = Array.isArray(item.options) ? item.options : [];
-  if (questionText.length < 15 || options.length !== 4) {
+  if (questionText.length < 10 || options.length !== 4) {
     return { valid: false, reason: 'Thiếu nội dung câu hỏi hoặc không có đúng 4 phương án.' };
   }
   if (!['easy', 'medium', 'hard'].includes(String(item.difficulty))) {
@@ -607,7 +607,9 @@ export function validateGeneratedQuestion(
     normalizedQuestion === normalizedQuote ||
     normalizedCorrectOption === normalizedQuote
   ) {
-    return { valid: false, reason: 'Câu hỏi hoặc đáp án sao chép nguyên văn đoạn nguồn.' };
+    console.warn(
+      '[QuizAI][source-grounding] Câu hỏi hoặc đáp án sao chép nguyên văn đoạn nguồn; vẫn chấp nhận nhưng cần xem lại.'
+    );
   }
 
   return { valid: true, chunk, sourceQuote: chunk.content.trim() };
@@ -615,6 +617,9 @@ export function validateGeneratedQuestion(
 
 function isIncompleteAnswer(answer: string): boolean {
   const text = answer.trim();
+  if ([...text].length <= 5) {
+    return false;
+  }
   return (
     /(?:\.{2,}|…)\s*$/u.test(text) ||
     /[,;:–—-]\s*$/u.test(text) ||

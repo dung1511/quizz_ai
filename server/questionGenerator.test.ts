@@ -146,6 +146,51 @@ test('generated question validation rejects truncated answers, junk distractors,
   assert.match(validateGeneratedQuestion(falseQuote, [chunk]).reason || '', /không nằm nguyên văn/);
 });
 
+test('grounding accepts copied content with a warning and allows short question and answer text', () => {
+  const chunk: DocumentChunk = {
+    id: 'chunk-short',
+    documentId: 'doc-1',
+    chapterId: 'chapter-1',
+    chapterTitle: 'Chương 1 – Sinh học',
+    sectionId: 'section-1',
+    sectionTitle: '1.1 Quang hợp',
+    pageNumber: 2,
+    content:
+      'Trong quang hợp, diệp lục hấp thụ năng lượng ánh sáng và truyền năng lượng này cho các phản ứng hóa học.',
+  };
+  const question = {
+    questionText: 'ATP là gì?',
+    options: [
+      { key: 'A', text: 'là' },
+      { key: 'B', text: 'Màng tế bào' },
+      { key: 'C', text: 'Mạch gỗ' },
+      { key: 'D', text: 'Khí khổng' },
+    ],
+    correctAnswer: 'A',
+    explanation: 'Đáp án ngắn hợp lệ.',
+    difficulty: 'easy',
+    topic: 'Quang hợp',
+    source_chunk_id: chunk.id,
+    source_quote: chunk.content,
+  };
+
+  assert.equal(validateGeneratedQuestion(question, [chunk]).valid, true);
+  assert.equal(
+    validateGeneratedQuestion(
+      { ...question, questionText: 'ATP?' },
+      [chunk]
+    ).valid,
+    false
+  );
+  assert.equal(
+    validateGeneratedQuestion(
+      { ...question, questionText: chunk.content },
+      [chunk]
+    ).valid,
+    true
+  );
+});
+
 test('source quote matching tolerates punctuation and paraphrase while storing the original chunk', () => {
   const chunk: DocumentChunk = {
     id: 'chunk-fuzzy',

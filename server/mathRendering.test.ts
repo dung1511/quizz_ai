@@ -35,3 +35,26 @@ test('provides safe illustrative diagrams for prism and pyramid questions', () =
 
   assert.equal(getMathIllustrationFallback('Tính tích phân xác định.'), undefined);
 });
+
+test('accepts safe TikZ code for algebraic graphs and geometric figures', () => {
+  const examples = [
+    String.raw`\begin{tikzpicture}
+\begin{axis}[axis lines=middle,xlabel={$x$},ylabel={$y$},domain=-2:2,samples=20]
+\addplot[blue,thick] {x^2};
+\end{axis}
+\end{tikzpicture}`,
+    String.raw`\begin{tikzpicture}
+\coordinate (A) at (0,0);
+\coordinate (B) at (4,0);
+\coordinate (C) at (1,3);
+\draw[thick] (A)--(B)--(C)--cycle;
+\node[below] at (A) {$A$};
+\node[below] at (B) {$B$};
+\node[above] at (C) {$C$};
+\end{tikzpicture}`,
+  ];
+
+  for (const example of examples) {
+    assert.ok(sanitizeTikzCode(example));
+  }
+});

@@ -172,7 +172,8 @@ export function normalizeParsedRequest(
     language: (raw.language || 'Tiếng Việt').trim(),
     optionsCount: 4,
     includeExplanation: raw.includeExplanation !== false,
-    needsWebResearch: raw.needsWebResearch !== false,
+    // Tạm thời tắt Web Research để tránh lỗi 429
+    needsWebResearch: false,
     createdAt: new Date().toISOString(),
   };
 }
@@ -197,7 +198,7 @@ Quy tắc bắt buộc:
 3. Nếu người dùng KHÔNG nêu số câu, mặc định questionCount = 10.
 4. Nếu người dùng KHÔNG nêu phân bổ độ khó, tự đề xuất phân bổ hợp lý sao cho easy + medium + hard = questionCount.
 5. Nếu người dùng KHÔNG nêu phạm vi kiến thức chi tiết, tự đề xuất 4-6 mảng kiến thức trọng tâm chuẩn học thuật cho chủ đề đó.
-6. Đặt needsWebResearch = true theo mặc định để hệ thống ưu tiên nghiên cứu nguồn tài liệu chính thức/học thuật trên web (chỉ đặt false nếu người dùng yêu cầu rõ không cần tra cứu web).
+6. Đặt needsWebResearch = false theo mặc định.
 7. Trả về JSON hợp lệ theo schema.`;
 
   const userContext = `Yêu cầu gốc của người dùng: "${promptText}"
