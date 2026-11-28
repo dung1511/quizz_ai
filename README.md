@@ -28,6 +28,8 @@ Hiện chưa có đường dẫn demo trực tuyến được cấu hình trong 
 ## Tính năng
 
 - **Tạo đề từ tài liệu:** tải lên PDF, DOCX hoặc TXT; hoặc nhập nội dung theo chủ đề.
+- **Tạo đề theo yêu cầu bằng AI:** mô tả chủ đề, ngôn ngữ, số câu, độ khó và dạng câu hỏi bằng ngôn ngữ tự nhiên; có thể yêu cầu câu hỏi tiếng Anh, Toán hoặc các môn khác.
+- **Câu hỏi Toán có hình:** khi yêu cầu đồ thị hàm số, biểu đồ hoặc hình học để vận dụng, AI được hướng dẫn tạo mã TikZ cho ít nhất một câu ứng dụng và cho các câu cần đọc hình để trả lời. Hình được dựng trong giao diện làm bài, xem lại và khi xuất LaTeX.
 - **Tạo câu hỏi có nguồn:** câu hỏi có thể kèm chương, mục, trang và đoạn văn bản làm căn cứ. Có chế độ chỉ chấp nhận câu hỏi ghép được với nội dung tài liệu.
 - **Tùy chỉnh đề:** chọn số câu, độ khó, chương và ma trận câu hỏi.
 - **Làm bài trực tuyến:** chọn đáp án, chuyển qua lại giữa các câu, đánh dấu câu cần xem lại và nộp bài.
@@ -36,7 +38,9 @@ Hiện chưa có đường dẫn demo trực tuyến được cấu hình trong 
 - **Kho tài liệu và lịch sử:** quản lý tài liệu, bộ đề, lượt thi và các lần ôn tập.
 - **Tài khoản người dùng:** đăng ký và đăng nhập bằng email, mật khẩu. Lịch sử thi và ôn tập được lưu riêng theo tài khoản trong MySQL.
 - **Xuất đề:** hỗ trợ xuất đề và tài liệu theo các định dạng được cung cấp trong giao diện.
-- **Hiển thị công thức và hình:** hỗ trợ công thức toán bằng KaTeX và một số hình minh họa TikZ.
+- **Hiển thị công thức và hình:** hỗ trợ công thức toán bằng KaTeX, hình học và đồ thị TikZ/PGFPlots; mã hình được kiểm tra trước khi dựng.
+
+> **Web Research:** tính năng nghiên cứu web đang tạm thời tắt mặc định để tránh lỗi giới hạn tốc độ HTTP 429. Luồng tạo đề vẫn có thể tổng hợp kiến thức bằng AI và sử dụng tài liệu người dùng cung cấp, nhưng hiện không tra cứu nguồn web.
 
 > **Lưu ý về tài liệu scan:** bộ trích xuất hiện đọc văn bản từ PDF, DOCX và TXT; không tích hợp OCR. PDF scan dưới dạng ảnh cần được OCR trước khi tải lên để hệ thống có thể đọc nội dung.
 
@@ -158,6 +162,17 @@ Khi sửa cấu hình hoặc cập nhật mã backend, dừng tiến trình hi�
 
 Nếu bật chế độ **Chống bịa đặt (Chỉ sinh từ nguồn tài liệu gốc)**, hệ thống chỉ chấp nhận các câu có thể đối chiếu với đoạn văn bản trích xuất. Tài liệu ngắn, scan chưa OCR hoặc trích dẫn không khớp có thể khiến quá trình tạo đề bị từ chối.
 
+### Tạo đề theo yêu cầu bằng AI
+
+1. Mở chức năng tạo đề bằng AI và nhập yêu cầu bằng ngôn ngữ tự nhiên. Nêu rõ môn học, chủ đề, ngôn ngữ, số câu và độ khó mong muốn.
+2. Với Toán, có thể yêu cầu cụ thể dạng câu vận dụng, ví dụ: **“Tạo 10 câu về đồ thị hàm số bậc hai, có hình minh họa để đọc giao điểm và cực trị.”** Hoặc **“Tạo câu hỏi hình học không gian có hình lăng trụ để tính thể tích.”**
+3. Xem lại yêu cầu đã phân tích, nội dung kiến thức được xây dựng và bộ câu hỏi được tạo.
+4. Câu hỏi có hình sẽ hiển thị trong màn hình làm bài, xem lại và chi tiết đề. Có thể chỉnh sửa đề hoặc xuất LaTeX/TikZ để in.
+
+Để hình khớp với câu hỏi, hãy ghi rõ hàm số, tọa độ hoặc kích thước cần dùng. Nếu AI không trả về mã TikZ hợp lệ, máy chủ ghi cảnh báo; câu hỏi vẫn có thể được tạo nhưng không có hình.
+
+Trong kiểm định câu hỏi từ tài liệu, nội dung câu hỏi hoặc đáp án trùng nguyên văn với đoạn nguồn được ghi cảnh báo thay vì tự động bị loại. Các kiểm tra cấu trúc câu hỏi và đối chiếu trích dẫn nguồn vẫn được áp dụng.
+
 ### Ôn tập câu đã trả lời sai
 
 1. Mở **Kho tài liệu** → tab **Lịch sử điểm**.
@@ -190,7 +205,7 @@ Mỗi lần ôn được lưu thành một lượt riêng và gắn với lượ
 npm run lint
 
 # Chạy các bài kiểm thử
-node --import tsx --test server/auth.test.ts server/quizAttempts.test.ts server/sourceQuality.test.ts server/mathRendering.test.ts
+node --import tsx --test server/auth.test.ts server/quizAttempts.test.ts server/sourceQuality.test.ts server/mathRendering.test.ts server/aiText/requestParser.test.ts server/questionGenerator.test.ts server/documentProcessor.test.ts
 
 # Build giao diện và máy chủ
 npm run build
