@@ -5,8 +5,8 @@ import {
   withKnowledgeReviewStatus,
 } from './aiText/knowledgeValidation';
 import { isUsefulAcademicText } from './aiText/webResearcher';
-import { findBestSourceChunk } from './sourceMatcher';
-import { DocumentChunk, KnowledgePackage, ParsedQuizRequest } from '../src/types';
+import { attachQuestionToSourceChunk, findBestSourceChunk } from './sourceMatcher';
+import { DocumentChunk, KnowledgePackage, ParsedQuizRequest, Question } from '../src/types';
 
 const request: ParsedQuizRequest = {
   id: 'request-1',
@@ -135,6 +135,66 @@ test('source matcher returns the chunk containing the cited text and rejects unr
   assert.equal(fuzzyMatch?.exact, false);
 
   assert.equal(findBestSourceChunk('Nội dung không xuất hiện trong đoạn tài liệu.', [documentChunk]), undefined);
+});
+
+test('source matcher maps a verifiable excerpt when an AI citation spans multiple chunks', () => {
+  const firstChunk = {
+    ...documentChunk,
+    id: 'chunk-first',
+    content: 'Quang hợp là quá trình thực vật sử dụng ánh sáng để tổng hợp chất hữu cơ.',
+  };
+  const secondChunk = {
+    ...documentChunk,
+    id: 'chunk-second',
+    content: 'Diệp lục hấp thụ năng lượng ánh sáng trong quá trình quang hợp.',
+  };
+  const citation =
+    'Quang hợp là quá trình thực vật sử dụng ánh sáng để tổng hợp chất hữu cơ. ' +
+    'Diệp lục hấp thụ năng lượng ánh sáng trong quá trình quang hợp.';
+
+  const question: Question = {
+    id: 'question-1',
+    questionNumber: 1,
+    questionText: 'Quang hợp sử dụng gì để tổng hợp chất hữu cơ?',
+    options: [
+      { key: 'A', text: 'Ánh sáng' },
+      { key: 'B', text: 'Âm thanh' },
+      { key: 'C', text: 'Từ trường' },
+      { key: 'D', text: 'Áp suất' },
+    ],
+    correctAnswer: 'A',
+    explanation: 'Thực vật sử dụng ánh sáng để tổng hợp chất hữu cơ.',
+    difficulty: 'easy',
+    topic: 'Quang hợp',
+    source: {
+      documentId: 'doc-1',
+      documentName: 'Tài liệu',
+      chapter: firstChunk.chapterTitle,
+      section: firstChunk.sectionTitle,
+      page: 1,
+      sourceChunkId: '',
+      sourceText: citation,
+      knowledgeUnit: 'Quang hợp',
+      generationReason: 'Kiểm tra nội dung về quang hợp.',
+    },
+    validation: {
+      isValid: true,
+      status: 'VALID',
+      checks: {
+        hasFourOptions: true,
+        hasSingleCorrect: true,
+        answerInSource: true,
+        explanationMatchesSource: true,
+        hasSourceMapping: true,
+        hasReason: true,
+        noDuplicateOptions: true,
+      },
+    },
+  };
+
+  const attached = attachQuestionToSourceChunk(question, [firstChunk, secondChunk]);
+  assert.equal(attached.source.sourceChunkId, firstChunk.id);
+  assert.equal(attached.source.sourceText, firstChunk.content);
 });
 
 test('web knowledge package needs review when refs or grounded excerpts are missing', () => {

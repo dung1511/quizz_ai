@@ -235,6 +235,13 @@ export const QuizDetailScreen: React.FC<QuizDetailScreenProps> = ({
           </div>
         </div>
 
+        {quizSet.generationWarning && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+            <span className="material-symbols-outlined text-[18px] text-amber-600">warning</span>
+            <p>{quizSet.generationWarning}</p>
+          </div>
+        )}
+
         {/* Filter & Chapter Selection Bar */}
         <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -453,7 +460,11 @@ export const QuizDetailScreen: React.FC<QuizDetailScreenProps> = ({
                 <MathText text={question.questionText} />
               </h3>
 
-              <TikzPreview illustration={question.illustration} questionText={question.questionText} />
+              <TikzPreview
+                illustration={question.illustration}
+                questionText={question.questionText}
+                tikzCode={question.tikz_code}
+              />
 
               {/* 4 Options Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

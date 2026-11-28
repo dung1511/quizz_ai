@@ -199,6 +199,7 @@ export interface Question {
   source: QuestionSource; // Mandatory source mapping
   validation: QuestionValidation;
   sourceQuote?: string;
+  tikz_code?: string | null;
   illustration?: QuestionIllustration;
   userReport?: {
     reason: string;
@@ -246,6 +247,7 @@ export interface QuizSet {
   documentExcerpt?: string;
   createdAt: string;
   totalQuestions: number;
+  generationWarning?: string;
   recommendedMinutes: number;
   difficulty: DifficultyLevel;
   questionType: QuestionType;

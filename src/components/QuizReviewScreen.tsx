@@ -201,7 +201,11 @@ export const QuizReviewScreen: React.FC<QuizReviewScreenProps> = ({
               <h3 className="font-semibold text-base sm:text-lg text-slate-900 leading-snug">
                 <MathText text={q.questionText} />
               </h3>
-              <TikzPreview illustration={q.illustration} questionText={q.questionText} />
+              <TikzPreview
+                illustration={q.illustration}
+                questionText={q.questionText}
+                tikzCode={q.tikz_code}
+              />
 
               {/* 4 Options */}
               <div className="space-y-2">

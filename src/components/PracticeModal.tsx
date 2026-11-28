@@ -196,7 +196,11 @@ export const PracticeModal: React.FC<PracticeModalProps> = ({
               <p className="font-bold text-slate-900 text-sm sm:text-base leading-snug">
                 <MathText text={currentQ.questionText} />
               </p>
-              <TikzPreview illustration={currentQ.illustration} questionText={currentQ.questionText} />
+              <TikzPreview
+                illustration={currentQ.illustration}
+                questionText={currentQ.questionText}
+                tikzCode={currentQ.tikz_code}
+              />
 
               {/* Options */}
               <div className="space-y-2">

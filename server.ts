@@ -750,7 +750,7 @@ async function startServer() {
           request: editedRequest,
         });
 
-        const { matrix, questions } = await generateAndValidateWithRepair(
+        const { matrix, questions, warning } = await generateAndValidateWithRepair(
           confirmedPkg,
           onProgress
         );
@@ -770,6 +770,7 @@ async function startServer() {
           documentExcerpt: confirmedPkg.compiledMarkdown.slice(0, 200),
           createdAt: new Date().toISOString(),
           totalQuestions: questions.length,
+          generationWarning: warning,
           recommendedMinutes: Math.max(5, Math.round(questions.length * 1.5)),
           difficulty: confirmedPkg.request.difficultyMode,
           questionType: 'multiple_choice',

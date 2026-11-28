@@ -1,7 +1,7 @@
 import { GoogleGenAI, GenerateContentResponse } from '@google/genai';
 
-export const AI_MODEL = 'gemini-4-hydrogen';
-export const FALLBACK_AI_MODEL = 'gemini-3.1-flash-lite';
+export const AI_MODEL = 'gemini-3.8-flash';
+export const FALLBACK_AI_MODEL = 'gemini-3.1-flash';
 
 export class AiServiceError extends Error {
   statusCode: number;
@@ -32,6 +32,31 @@ export class AiServiceError extends Error {
 
 let geminiClient: GoogleGenAI | null = null;
 let cachedApiKey: string | undefined;
+const GEMINI_REQUEST_INTERVAL_MS = 3000;
+let lastGeminiRequestAt = 0;
+let geminiRequestQueue: Promise<void> = Promise.resolve();
+
+async function waitForGeminiRequestSlot(): Promise<void> {
+  let release: () => void = () => {};
+  const previousRequest = geminiRequestQueue;
+  geminiRequestQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await previousRequest;
+  try {
+    const waitMs = Math.max(
+      0,
+      lastGeminiRequestAt + GEMINI_REQUEST_INTERVAL_MS - Date.now()
+    );
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    lastGeminiRequestAt = Date.now();
+  } finally {
+    release();
+  }
+}
 
 export function getConfiguredApiKey(): string | undefined {
   const candidates = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY1];
@@ -236,6 +261,7 @@ export async function callGeminiWithRetry<T = GenerateContentResponse>(options: 
   let currentModel = primaryModel;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    await waitForGeminiRequestSlot();
     const startMs = Date.now();
     try {
       console.log(
@@ -270,21 +296,20 @@ export async function callGeminiWithRetry<T = GenerateContentResponse>(options: 
           classified.code === 'SERVICE_UNAVAILABLE' ||
           classified.code === 'TIMEOUT');
 
+      const exponentialBackoffMs = Math.min(12000, 3000 * Math.pow(2, attempt));
+      const backoffMs = Math.min(
+        15000,
+        Math.max(exponentialBackoffMs, classified.retryAfterMs || 0)
+      );
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
       if (shouldSwitchModel && fallbackModel) {
         console.log(
           `[QuizAI][${step}] Switching model from ${currentModel} to fallback ${fallbackModel}...`
         );
         currentModel = fallbackModel;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
         continue;
       }
-
-      const backoffMs = classified.retryAfterMs
-        ? Math.min(18000, classified.retryAfterMs)
-        : classified.code === 'RATE_LIMITED'
-        ? Math.min(14000, 4000 * Math.pow(2, attempt))
-        : Math.min(4000, 800 * Math.pow(2, attempt));
-      await new Promise((resolve) => setTimeout(resolve, backoffMs));
     }
   }
 

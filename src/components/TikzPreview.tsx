@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { QuestionIllustration } from '../types';
 import { getMathIllustrationFallback } from '../utils/mathIllustrations';
 import { sanitizeTikzCode } from '../utils/tikzValidation';
+import { TikzFigure } from './TikzFigure';
 
 interface TikzPreviewProps {
   illustration?: QuestionIllustration;
   questionText?: string;
+  tikzCode?: string | null;
 }
 
 interface TikzPreviewResponse {
@@ -27,6 +29,7 @@ function getIllustration(
 export const TikzPreview: React.FC<TikzPreviewProps> = ({
   illustration: sourceIllustration,
   questionText,
+  tikzCode,
 }) => {
   const illustration = getIllustration(sourceIllustration, questionText);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,6 +37,7 @@ export const TikzPreview: React.FC<TikzPreviewProps> = ({
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [errorMessage, setErrorMessage] = useState<string>();
   const [isLoading, setIsLoading] = useState(false);
+  const directTikzCode = tikzCode?.trim() ? tikzCode : undefined;
   const code = illustration?.needsImage ? sanitizeTikzCode(illustration.tikzCode) : undefined;
 
   useEffect(() => {
@@ -60,7 +64,7 @@ export const TikzPreview: React.FC<TikzPreviewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!illustration?.needsImage || !code || !isVisible) return;
+    if (directTikzCode || !illustration?.needsImage || !code || !isVisible) return;
 
     let cancelled = false;
     let objectUrl: string | undefined;
@@ -118,8 +122,11 @@ export const TikzPreview: React.FC<TikzPreviewProps> = ({
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [code, illustration?.needsImage, isVisible]);
+  }, [code, directTikzCode, illustration?.needsImage, isVisible]);
 
+  if (directTikzCode) {
+    return <TikzFigure tikzCode={directTikzCode} />;
+  }
   if (!illustration?.needsImage) return null;
 
   const caption = illustration.caption || illustration.imagePrompt || 'Hình minh họa';

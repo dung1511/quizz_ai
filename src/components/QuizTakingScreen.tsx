@@ -275,6 +275,7 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
               <TikzPreview
                 illustration={currentQuestion.illustration}
                 questionText={currentQuestion.questionText}
+                tikzCode={currentQuestion.tikz_code}
               />
               <p className="text-xs text-[#777587]">
                 Chọn 1 trong 4 phương án bên dưới (hoặc dùng phím tắt A, B, C, D):

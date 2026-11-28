@@ -73,8 +73,10 @@ export function buildExactMatrixFromRequest(pkg: KnowledgePackage): ExamMatrix {
 }
 
 interface RawGeneratedQuestionItem {
+  question?: string;
   questionText?: string;
   options?: { key?: string; text?: string }[];
+  correct_answer?: string;
   correctAnswer?: string;
   explanation?: string;
   difficulty?: string;
@@ -85,6 +87,7 @@ interface RawGeneratedQuestionItem {
   sourceText?: string;
   generationReason?: string;
   sourceRefId?: string;
+  tikz_code?: string | null;
   illustration?: {
     needsImage?: boolean;
     imageType?: QuestionIllustration['imageType'];
@@ -184,7 +187,7 @@ function mapRawItemToQuestion(
     };
   });
 
-  const rawAnswer = String(item.correctAnswer || 'A').trim().toUpperCase();
+  const rawAnswer = String(item.correct_answer || item.correctAnswer || 'A').trim().toUpperCase();
   const correctAnswer: 'A' | 'B' | 'C' | 'D' = validKeys.includes(rawAnswer as any)
     ? (rawAnswer as 'A' | 'B' | 'C' | 'D')
     : 'A';
@@ -207,6 +210,8 @@ function mapRawItemToQuestion(
     chapter: requestedChapter,
     section: requestedSection,
   });
+  const tikzCode =
+    sanitizeTikzCode(item.tikz_code) || sanitizeTikzCode(item.illustration?.tikzCode);
   const chapter = matchedChunk?.chunk.chapterTitle || requestedChapter;
   const section = matchedChunk?.chunk.sectionTitle || requestedSection;
   const sectionSourceRefIds = getSectionSourceRefIds(pkg, chapter, section, kuName);
@@ -222,7 +227,7 @@ function mapRawItemToQuestion(
   return {
     id: `q-aitext-${Date.now()}-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
     questionNumber: idx + 1,
-    questionText: (item.questionText || '').trim(),
+    questionText: (item.question || item.questionText || '').trim(),
     options,
     correctAnswer,
     explanation: (item.explanation || '').trim(),
@@ -244,13 +249,15 @@ function mapRawItemToQuestion(
       webSourceUrl: matchedWebSource?.url,
       retrievedAt: matchedWebSource?.retrievedAt,
     },
-    illustration: item.illustration?.needsImage
+    tikz_code: tikzCode || null,
+    illustration: item.illustration?.needsImage || tikzCode
       ? {
           needsImage: true,
-          imageType: item.illustration.imageType || 'diagram',
-          imagePrompt: item.illustration.imagePrompt || `Hình minh họa cho: ${item.questionText || kuName}`,
-          tikzCode: sanitizeTikzCode(item.illustration.tikzCode),
-          caption: item.illustration.caption || `Minh họa: ${kuName}`,
+          imageType: item.illustration?.imageType || 'diagram',
+          imagePrompt:
+            item.illustration?.imagePrompt || `Hình minh họa cho: ${item.question || item.questionText || kuName}`,
+          tikzCode,
+          caption: item.illustration?.caption || `Minh họa: ${kuName}`,
         }
       : undefined,
     validation: {
@@ -318,6 +325,10 @@ Phân bổ theo từng chương: ${JSON.stringify(
           .join('\n')}`
       : '';
 
+  const requiresApplication = options.targetSlots
+    ? options.targetSlots.some((slot) => slot.difficulty === 'medium' || slot.difficulty === 'hard')
+    : matrix.totalMedium + matrix.totalHard > 0;
+
   const systemInstruction = `Bạn là Chuyên gia Khảo thí thiết kế đề thi trắc nghiệm chuẩn đại học.
 Nhiệm vụ: Tạo câu hỏi trắc nghiệm 4 phương án (A, B, C, D) CHỈ DỰA TRÊN tài liệu học tập đã được xác nhận dưới đây.
 
@@ -325,7 +336,7 @@ QUY TẮC BẮT BUỘC:
 1. Chỉ tạo câu hỏi nằm trong phạm vi kiến thức của tài liệu học tập đã biên soạn. Không tự ý bịa thêm kiến thức ngoài tài liệu.
 2. Mỗi câu hỏi có ĐÚNG 4 phương án A, B, C, D khác nhau hoàn toàn về nội dung và ĐÚNG 1 đáp án đúng duy nhất.
 3. Phân bổ đều vị trí đáp án đúng qua A, B, C, D (không dồn hết vào A).
-4. Các phương án nhiễu phải hợp lý về mặt học thuật, không ngớ ngẩn.
+4. Phương án nhiễu phải là các lỗi sai thường gặp của học sinh, có độ dài tương đương đáp án đúng và hợp lý trong cùng ngữ cảnh. Tuyệt đối không dùng các câu vô nghĩa như "Không bao giờ có nghiệm thực", "Không cần tính đạo hàm".
 5. ${
     pkg.request.includeExplanation
       ? 'Bắt buộc cung cấp giải thích chi tiết (explanation) thống nhất với đáp án đúng và trích dẫn căn cứ.'
@@ -334,8 +345,13 @@ QUY TẮC BẮT BUỘC:
 6. Trường "sourceText" phải là đoạn nội dung nguyên văn (ít nhất 25 ký tự) trích trực tiếp từ tài liệu học tập làm căn cứ tạo câu hỏi.
 7. Trường "generationReason" phải giải thích ngắn gọn câu hỏi này kiểm tra đơn vị kiến thức nào và tại sao quan trọng (ít nhất 20 ký tự).
 8. Nếu bộ tài liệu có nguồn Web, trường "sourceRefId" phải là ID của nguồn được liệt kê ngay cạnh đơn vị kiến thức tương ứng; không chọn nguồn khác mục chỉ để điền ID.
-9. Với biểu thức toán học, dùng LaTeX inline dạng $...$ khi phù hợp. Với câu hỏi về khối chóp, lăng trụ, hình học không gian, đồ thị hàm số có đủ dữ kiện, miền diện tích tích phân hoặc biểu diễn hình học số phức, hãy tạo sơ đồ TikZ khi hình giúp hiểu bài; không bỏ hình nếu câu hỏi cần đọc hình để trả lời. Gắn illustration.needsImage = true và tikzCode chỉ gồm lệnh vẽ bên trong tikzpicture. Chỉ dùng draw, fill, node, coordinate, path, addplot và môi trường axis/scope; không dùng lệnh đọc/ghi tệp, định nghĩa macro hay lệnh hệ thống.
-10. Ngôn ngữ: ${pkg.request.language}. Đối tượng: ${pkg.request.audience}.`;
+9. Với biểu thức toán học, dùng LaTeX inline dạng $...$ khi phù hợp. Nếu câu hỏi liên quan đến đồ thị hàm số, hình học phẳng hoặc hình không gian và thuộc môn Toán, Vật lý hoặc Hóa học, BẮT BUỘC sinh trường "tikz_code" chứa mã TikZ để vẽ hình. Mã phải nằm trong môi trường \\begin{tikzpicture} ... \\end{tikzpicture}; chỉ dùng package tikz và pgfplots. Trục tọa độ phải vuông góc, có nhãn rõ ràng. Không dùng lệnh đọc/ghi tệp, định nghĩa macro hay lệnh hệ thống. Nếu câu hỏi không cần hình, đặt "tikz_code": null.
+10. ${
+    requiresApplication
+      ? 'Với câu Thông hiểu/Vận dụng, không hỏi định nghĩa suông. Hãy tạo câu yêu cầu tính toán hoặc phân tích tình huống cụ thể; riêng Toán có thể cho hàm số cụ thể (ví dụ y = x^3 - 3x + 2) để hỏi cực trị, tọa độ điểm uốn hoặc đồ thị. Chỉ dùng dữ kiện phù hợp với kiến thức đã xác nhận.'
+      : 'Với câu Nhận biết, vẫn phải kiểm tra kiến thức cụ thể trong tài liệu, không chép nguyên văn thành câu hỏi.'
+  }
+11. Ngôn ngữ: ${pkg.request.language}. Đối tượng: ${pkg.request.audience}.`;
 
   const prompt = `TÀI LIỆU HỌC TẬP ĐÃ XÁC NHẬN (Chủ đề: ${pkg.topic}):
 """
@@ -350,7 +366,7 @@ YÊU CẦU SỐ LƯỢNG VÀ ĐỘ KHÓ:
 ${slotSpecText}
 ${excludeBlock}
 
-Trả về JSON array gồm đúng ${count} phần tử câu hỏi.`;
+Trả về JSON array gồm đúng ${count} phần tử theo schema. Mỗi phần tử phải có các trường "question", "options" (đúng 4 phần tử), "correct_answer" (khóa A, B, C hoặc D), "explanation" và "tikz_code" (string hoặc null), cùng metadata nguồn theo schema.`;
 
   const rawItems = await callGeminiWithRetry<RawGeneratedQuestionItem[]>({
     step: options.targetSlots ? 'repair-questions' : 'generate-questions',
@@ -369,9 +385,11 @@ Trả về JSON array gồm đúng ${count} phần tử câu hỏi.`;
             items: {
               type: Type.OBJECT,
               properties: {
-                questionText: { type: Type.STRING },
+                question: { type: Type.STRING },
                 options: {
                   type: Type.ARRAY,
+                  minItems: '4',
+                  maxItems: '4',
                   items: {
                     type: Type.OBJECT,
                     properties: {
@@ -381,7 +399,7 @@ Trả về JSON array gồm đúng ${count} phần tử câu hỏi.`;
                     required: ['key', 'text'],
                   },
                 },
-                correctAnswer: { type: Type.STRING },
+                correct_answer: { type: Type.STRING },
                 explanation: { type: Type.STRING },
                 difficulty: { type: Type.STRING },
                 topic: { type: Type.STRING },
@@ -391,6 +409,7 @@ Trả về JSON array gồm đúng ${count} phần tử câu hỏi.`;
                 sourceText: { type: Type.STRING },
                 generationReason: { type: Type.STRING },
                 sourceRefId: { type: Type.STRING },
+                tikz_code: { type: Type.STRING, nullable: true },
                 illustration: {
                   type: Type.OBJECT,
                   properties: {
@@ -403,10 +422,11 @@ Trả về JSON array gồm đúng ${count} phần tử câu hỏi.`;
                 },
               },
               required: [
-                'questionText',
+                'question',
                 'options',
-                'correctAnswer',
+                'correct_answer',
                 'explanation',
+                'tikz_code',
                 'difficulty',
                 'topic',
                 'chapter',

@@ -41,6 +41,9 @@ export const QuizEditScreen: React.FC<QuizEditScreenProps> = ({
       needsImage: true,
       ...patch,
     });
+    if (patch.tikzCode !== undefined) {
+      handleUpdateActiveField('tikz_code', patch.tikzCode || null);
+    }
   };
 
   const handleAddNewQuestion = () => {
@@ -381,7 +384,10 @@ export const QuizEditScreen: React.FC<QuizEditScreenProps> = ({
                         Mã TikZ không hợp lệ hoặc có lệnh không được hỗ trợ; hình này sẽ không xuất hiện trong tệp LaTeX.
                       </p>
                     )}
-                  <TikzPreview illustration={activeQuestion.illustration} />
+                  <TikzPreview
+                    illustration={activeQuestion.illustration}
+                    tikzCode={activeQuestion.tikz_code}
+                  />
                   <p className="text-[11px] text-[#777587]">
                     Chỉ nhập lệnh vẽ bên trong môi trường tikzpicture, không cần thêm begin/end. Có thể dùng draw, node, coordinate, fill và addplot.
                   </p>

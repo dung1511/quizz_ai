@@ -1,5 +1,5 @@
 import { DocumentChapter, DocumentSection, DocumentChunk, KnowledgeUnit, DocumentSource } from '../src/types';
-import { getGeminiClient } from './geminiClient';
+import { AI_MODEL, callGeminiWithRetry, getGeminiClient } from './geminiClient';
 import { normalizeVietnameseText, isBinaryZipOrDocx } from './documentExtractor';
 
 export interface ProcessDocumentResult {
@@ -399,45 +399,169 @@ function buildSourceIndex(
   rawText: string,
   chapters: DocumentChapter[]
 ): DocumentChunk[] {
+  const maxChunkLength = 1200;
   const chunks: DocumentChunk[] = [];
-  const paragraphs = rawText.split(/\n\s*\n/).filter((p) => p.trim().length > 20);
+  const lines = rawText.split('\n');
+  let currentChapter = chapters[0];
+  let currentSection = currentChapter?.sections[0];
+  let position = 0;
+  let activeBlock:
+    | {
+        text: string;
+        start: number;
+        chapter: DocumentChapter;
+        section: DocumentSection;
+      }
+    | undefined;
 
-  paragraphs.forEach((p, idx) => {
-    const textSnippet = p.trim();
-    const approxPage = Math.max(1, Math.floor(idx / 4) + 1);
+  const defaultChapter: DocumentChapter = {
+    id: 'chap-1',
+    chapterNumber: 1,
+    title: 'Chương 1',
+    pageStart: 1,
+    pageEnd: 1,
+    sections: [],
+  };
+  const defaultSection: DocumentSection = {
+    id: 'sec-default',
+    chapterId: defaultChapter.id,
+    sectionNumber: '1.1',
+    title: 'Khái quát chung',
+    page: 1,
+  };
 
-    // Find closest matching chapter
-    let matchedChapter = chapters[0];
-    for (const chap of chapters) {
-      if (approxPage >= chap.pageStart && approxPage <= chap.pageEnd) {
-        matchedChapter = chap;
-        break;
+  const flushBlock = () => {
+    if (!activeBlock) return;
+    for (const segment of splitSourceParagraph(activeBlock.text, maxChunkLength)) {
+      const startPosition = activeBlock.start + segment.start;
+      chunks.push({
+        id: `chunk-${chunks.length + 1}`,
+        documentId,
+        chapterId: activeBlock.chapter.id,
+        chapterTitle: activeBlock.chapter.title,
+        sectionId: activeBlock.section.id,
+        sectionTitle: `${activeBlock.section.sectionNumber} ${activeBlock.section.title}`,
+        pageNumber: Math.max(1, Math.floor(startPosition / 1600) + 1),
+        content: segment.content,
+        startPosition,
+        endPosition: startPosition + segment.content.length,
+      });
+    }
+    activeBlock = undefined;
+  };
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
+    const lineStart = position;
+    position += line.length + (lineIndex < lines.length - 1 ? 1 : 0);
+    const trimmedLine = line.trim();
+    if (!trimmedLine) {
+      flushBlock();
+      continue;
+    }
+
+    const normalizedLine = normalizeHeading(trimmedLine);
+    const pageNumber = Math.max(1, Math.floor(lineStart / 1600) + 1);
+    const chapterHeading = trimmedLine.match(/^(?:chương|bài|phần)\s+(\d+)/i);
+    const headingChapter = chapters.find(
+      (chapter) =>
+        normalizeHeading(chapter.title) &&
+        normalizedLine.startsWith(normalizeHeading(chapter.title))
+    );
+    const numberedChapter = chapterHeading
+      ? chapters.find((chapter) => chapter.chapterNumber === Number(chapterHeading[1]))
+      : undefined;
+    const pageChapter = chapters
+      .filter((chapter) => chapter.pageStart <= pageNumber)
+      .sort((left, right) => right.pageStart - left.pageStart)[0];
+
+    if (headingChapter || numberedChapter) {
+      currentChapter = headingChapter || numberedChapter;
+      currentSection = currentChapter?.sections[0];
+    } else if (pageChapter && pageChapter.id !== currentChapter?.id) {
+      currentChapter = pageChapter;
+      currentSection = currentChapter.sections
+        .filter((section) => section.page <= pageNumber)
+        .sort((left, right) => right.page - left.page)[0] || currentChapter.sections[0];
+    }
+
+    const headingSection = currentChapter?.sections.find((section) => {
+      const sectionNumber = normalizeHeading(section.sectionNumber);
+      return sectionNumber && (normalizedLine === sectionNumber || normalizedLine.startsWith(`${sectionNumber} `));
+    });
+    if (headingSection) {
+      currentSection = headingSection;
+    } else if (currentChapter) {
+      const pageSection = currentChapter.sections
+        .filter((section) => section.page <= pageNumber)
+        .sort((left, right) => right.page - left.page)[0];
+      if (pageSection && (!currentSection || pageSection.page > currentSection.page)) {
+        currentSection = pageSection;
       }
     }
 
-    const matchedSection = matchedChapter?.sections[0] || {
-      id: 'sec-default',
-      chapterId: matchedChapter?.id || 'chap-1',
-      sectionNumber: '1.1',
-      title: 'Khái quát chung',
-      page: approxPage,
-    };
+    const chapter = currentChapter || defaultChapter;
+    const section = currentSection || defaultSection;
+    if (
+      activeBlock &&
+      (activeBlock.chapter.id !== chapter.id || activeBlock.section.id !== section.id)
+    ) {
+      flushBlock();
+    }
+    if (!activeBlock) {
+      activeBlock = {
+        text: '',
+        start: lineStart + line.indexOf(trimmedLine),
+        chapter,
+        section,
+      };
+    }
+    activeBlock.text += `${trimmedLine}${lineIndex < lines.length - 1 ? '\n' : ''}`;
+  }
 
-    chunks.push({
-      id: `chunk-${idx + 1}`,
-      documentId,
-      chapterId: matchedChapter?.id || 'chap-1',
-      chapterTitle: matchedChapter?.title || 'Chương 1',
-      sectionId: matchedSection.id,
-      sectionTitle: `${matchedSection.sectionNumber} ${matchedSection.title}`,
-      pageNumber: approxPage,
-      content: textSnippet,
-      startPosition: idx * 250,
-      endPosition: idx * 250 + textSnippet.length,
-    });
-  });
-
+  flushBlock();
   return chunks;
+}
+
+function normalizeHeading(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function splitSourceParagraph(
+  paragraph: string,
+  maxLength: number
+): { content: string; start: number }[] {
+  const segments: { content: string; start: number }[] = [];
+  let start = 0;
+
+  while (start < paragraph.length) {
+    while (/\s/.test(paragraph[start] || '')) start += 1;
+    if (start >= paragraph.length) break;
+
+    let end = Math.min(start + maxLength, paragraph.length);
+    if (end < paragraph.length) {
+      const whitespace = Math.max(paragraph.lastIndexOf(' ', end), paragraph.lastIndexOf('\n', end));
+      if (whitespace > start + maxLength * 0.6) end = whitespace;
+    }
+
+    const rawSegment = paragraph.slice(start, end);
+    const content = rawSegment.trim();
+    if (content.length > 20) {
+      segments.push({
+        content,
+        start: start + rawSegment.indexOf(content),
+      });
+    }
+    start = end;
+  }
+
+  return segments;
 }
 
 /**
@@ -493,12 +617,19 @@ Trả về JSON tuân thủ cấu trúc sau:
   ]
 }`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-      },
+    const response = await callGeminiWithRetry({
+      step: 'document-structure',
+      timeoutMs: 45000,
+      maxRetries: 2,
+      primaryModel: AI_MODEL,
+      fn: (client, model) =>
+        client.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+          },
+        }),
     });
 
     if (response.text) {

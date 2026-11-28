@@ -132,7 +132,10 @@ export const GeneratingScreen: React.FC<GeneratingScreenProps> = ({
         // Step 7: Validator
         setCurrentStepIndex(6);
         setProgress(95);
-        setStatusMessage(`Đã kiểm định: ${examResult.validationSummary.validCount}/${examResult.validationSummary.totalQuestions} câu hỏi hoàn toàn hợp lệ.`);
+        setStatusMessage(
+          examResult.warning ||
+            `Đã kiểm định: ${examResult.validationSummary.validCount}/${examResult.validationSummary.totalQuestions} câu hỏi hoàn toàn hợp lệ.`
+        );
 
         const createdQuizSet: QuizSet = {
           id: `quiz-${Date.now()}`,
@@ -142,6 +145,7 @@ export const GeneratingScreen: React.FC<GeneratingScreenProps> = ({
           documentExcerpt: documentContent.slice(0, 160) + '...',
           createdAt: 'Vừa tạo',
           totalQuestions: examResult.questions.length,
+          generationWarning: examResult.warning,
           recommendedMinutes: Math.max(5, Math.round(examResult.questions.length * 1.5)),
           difficulty,
           questionType,

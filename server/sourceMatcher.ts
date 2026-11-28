@@ -4,6 +4,7 @@ export interface SourceChunkMatch {
   chunk: DocumentChunk;
   score: number;
   exact: boolean;
+  matchedText?: string;
 }
 
 function normalizeText(text: string): string {
@@ -33,16 +34,28 @@ export function findBestSourceChunk(
   const sourceTokens = meaningfulTokens(sourceText);
   const sourceTokenSet = new Set(sourceTokens);
   const canFuzzyMatch = sourceTokenSet.size >= 4;
+  const exactSourceFragments = sourceText
+    .split(/(?<=[.!?;])\s+|\r?\n+/)
+    .map((fragment) => fragment.trim())
+    .filter(
+      (fragment) =>
+        normalizeText(fragment).length >= 30 && new Set(meaningfulTokens(fragment)).size >= 4
+    );
   let bestMatch: SourceChunkMatch | undefined;
 
   for (const chunk of chunks) {
     const normalizedContent = normalizeText(chunk.content);
     const exact = normalizedContent.includes(normalizedSource);
+    const matchedText = exact
+      ? undefined
+      : exactSourceFragments.find((fragment) =>
+          normalizedContent.includes(normalizeText(fragment))
+        );
     const chunkTokenSet = new Set(meaningfulTokens(chunk.content));
     const overlapCount = [...sourceTokenSet].filter((token) => chunkTokenSet.has(token)).length;
     const coverage = sourceTokenSet.size > 0 ? overlapCount / sourceTokenSet.size : 0;
 
-    if (!exact && (!canFuzzyMatch || coverage < 0.75)) continue;
+    if (!exact && !matchedText && (!canFuzzyMatch || coverage < 0.75)) continue;
 
     const chapterHint =
       hints.chapter &&
@@ -50,10 +63,13 @@ export function findBestSourceChunk(
     const sectionHint =
       hints.section &&
       normalizeText(chunk.sectionTitle).includes(normalizeText(hints.section));
-    const score = (exact ? 1 : coverage) + (chapterHint ? 0.02 : 0) + (sectionHint ? 0.02 : 0);
+    const score =
+      (exact ? 1 : matchedText ? 0.95 : coverage) +
+      (chapterHint ? 0.02 : 0) +
+      (sectionHint ? 0.02 : 0);
 
     if (!bestMatch || score > bestMatch.score) {
-      bestMatch = { chunk, score, exact };
+      bestMatch = { chunk, score, exact, matchedText };
     }
   }
 
@@ -85,7 +101,7 @@ export function attachQuestionToSourceChunk(
       ...question.source,
       page: match.chunk.pageNumber,
       sourceChunkId: match.chunk.id,
-      sourceText: match.exact ? question.source.sourceText : match.chunk.content,
+      sourceText: match.matchedText || (match.exact ? question.source.sourceText : match.chunk.content),
     },
   };
 }

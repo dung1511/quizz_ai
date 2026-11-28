@@ -9,6 +9,7 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        'prop-types': path.resolve(__dirname, 'src/utils/propTypesShim.ts'),
       },
     },
     server: {

@@ -185,6 +185,7 @@ export async function generateExamApi(params: {
     needsReviewCount: number;
     allValid: boolean;
   };
+  warning?: string;
 }> {
   const res = await fetch('/api/quizzes/generate', {
     method: 'POST',

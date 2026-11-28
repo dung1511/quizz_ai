@@ -20,6 +20,47 @@ export interface KnowledgeQuestionValidationResult {
   allValid: boolean;
 }
 
+function matrixForQuestions(matrix: ExamMatrix, questions: Question[]): ExamMatrix {
+  const counts = matrix.chapterDistributions.map(() => ({
+    easy: 0,
+    medium: 0,
+    hard: 0,
+  }));
+  let totalEasy = 0;
+  let totalMedium = 0;
+  let totalHard = 0;
+
+  for (const question of questions) {
+    if (question.difficulty === 'easy') totalEasy++;
+    else if (question.difficulty === 'medium') totalMedium++;
+    else totalHard++;
+
+    if (counts.length > 0) {
+      const chapterIndex = matrix.chapterDistributions.findIndex(
+        (distribution) => distribution.chapterTitle === question.source.chapter
+      );
+      const targetCounts = counts[chapterIndex >= 0 ? chapterIndex : 0];
+      targetCounts[question.difficulty]++;
+    }
+  }
+
+  return {
+    ...matrix,
+    chapterDistributions: matrix.chapterDistributions.map((distribution, index) => {
+      const chapterCounts = counts[index];
+      return {
+        ...distribution,
+        ...chapterCounts,
+        total: chapterCounts.easy + chapterCounts.medium + chapterCounts.hard,
+      };
+    }),
+    totalEasy,
+    totalMedium,
+    totalHard,
+    grandTotal: questions.length,
+  };
+}
+
 function normalizeForComparison(text: string): string {
   return text
     .toLowerCase()
@@ -214,6 +255,7 @@ export async function generateAndValidateWithRepair(
   matrix: ExamMatrix;
   questions: Question[];
   repairAttemptsUsed: number;
+  warning?: string;
 }> {
   const emit = (
     step: string,
@@ -293,10 +335,28 @@ export async function generateAndValidateWithRepair(
       `Đang tạo bù/sửa ${needed} câu hỏi chưa đạt hoặc bị thiếu (Lần thử ${repairAttemptsUsed}/${MAX_REPAIR_ATTEMPTS})...`
     );
 
-    const replacements = await generateQuestionsFromKnowledge(pkg, matrix, {
-      targetSlots: slots,
-      excludeQuestionTexts: validPool.map((q) => q.questionText),
-    });
+    let replacements: Question[];
+    try {
+      replacements = await generateQuestionsFromKnowledge(pkg, matrix, {
+        targetSlots: slots,
+        excludeQuestionTexts: validPool.map((q) => q.questionText),
+      });
+    } catch (error) {
+      if (
+        validPool.length > 0 &&
+        error instanceof AiServiceError &&
+        [429, 503].includes(error.statusCode)
+      ) {
+        emit(
+          'repair_questions',
+          'warning',
+          `AI đang quá tải; sẽ giữ lại ${validPool.length} câu đã đạt kiểm định.`,
+          error.message
+        );
+        break;
+      }
+      throw error;
+    }
 
     for (const candidate of replacements) {
       if (validPool.length >= targetCount) break;
@@ -310,6 +370,31 @@ export async function generateAndValidateWithRepair(
 
   if (validPool.length < targetCount) {
     const missing = targetCount - validPool.length;
+    if (validPool.length > 0) {
+      const finalQuestions = validPool.map((q, idx) => ({
+        ...q,
+        questionNumber: idx + 1,
+      }));
+      const warning =
+        `Hệ thống AI đang quá tải hoặc tạm thời không ổn định. ` +
+        `Đã tạo ${finalQuestions.length}/${targetCount} câu hỏi đạt chuẩn; ` +
+        `đề được lưu với ${finalQuestions.length} câu.`;
+
+      emit(
+        'validate_questions',
+        'warning',
+        warning,
+        `Còn thiếu ${missing} câu so với số lượng yêu cầu.`
+      );
+
+      return {
+        matrix: matrixForQuestions(matrix, finalQuestions),
+        questions: finalQuestions,
+        repairAttemptsUsed,
+        warning,
+      };
+    }
+
     console.error(
       `[QuizAI][validate_questions] Failed after ${repairAttemptsUsed} repair attempts: got ${validPool.length}/${targetCount} valid questions.`
     );
