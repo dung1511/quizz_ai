@@ -1,7 +1,7 @@
 import { GoogleGenAI, GenerateContentResponse } from '@google/genai';
 
-export const AI_MODEL = 'gemini-2.5-pro'; // Model mạnh nhất, chuyên vẽ TikZ
-export const FALLBACK_AI_MODEL = 'gemini-3.5-flash-lite'; 
+export const AI_MODEL = 'gemini-3.5-flash-lite'; 
+export const FALLBACK_AI_MODEL = 'gemini-2.5-flash'; // Hoặc để trống nếu không cần
 
 export class AiServiceError extends Error {
   statusCode: number;

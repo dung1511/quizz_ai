@@ -37,7 +37,8 @@ export const TikzPreview: React.FC<TikzPreviewProps> = ({
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [errorMessage, setErrorMessage] = useState<string>();
   const [isLoading, setIsLoading] = useState(false);
-  const directTikzCode = tikzCode?.trim() ? tikzCode : undefined;
+  const directTikzCode =
+    tikzCode?.trim() || sourceIllustration?.tikzCode?.trim() || undefined;
   const code = illustration?.needsImage ? sanitizeTikzCode(illustration.tikzCode) : undefined;
 
   useEffect(() => {

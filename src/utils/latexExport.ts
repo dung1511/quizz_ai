@@ -32,10 +32,11 @@ function renderQuestion(question: Question, index: number): string {
   const choices = question.options
     .map((option) => `  \\item ${escapeLatexText(option.text)}`)
     .join('\n');
-  const tikzCode = question.illustration?.needsImage
-    ? sanitizeTikzCode(question.illustration.tikzCode)
-    : undefined;
-  const illustration = question.illustration?.needsImage
+  const tikzCode =
+    sanitizeTikzCode(question.illustration?.tikzCode) ||
+    sanitizeTikzCode(question.tikz_code || undefined);
+  const hasIllustration = Boolean(question.illustration?.needsImage || tikzCode);
+  const illustration = hasIllustration
     ? tikzCode
       ? `\n\\begin{center}\n\\begin{tikzpicture}[scale=0.9,transform shape]\n${tikzCode}\n\\end{tikzpicture}\n\\end{center}`
       : `\n\\begin{quote}\\textit{Hình minh họa chưa có mã TikZ: ${escapeLatexText(
